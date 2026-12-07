@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "ERA5-Data-Annotation: ERA5 weather annotation for GPS tracking data"
+abstract: >-
+  R scripts to download ERA5 reanalysis weather data from the Copernicus
+  Climate Data Store (CDS) as yearly or monthly files and to annotate GPS
+  tracking data (plain CSV files / data frames) with them: bilinear
+  interpolation in space and linear interpolation in time.
+authors:
+  - family-names: Becker
+    given-names: Marcel
+doi: 10.5281/zenodo.20392351
+repository-code: "https://github.com/marcel-be/ERA5-Data-Annotation"
+license: GPL-3.0-only
+keywords:
+  - ERA5
+  - reanalysis
+  - weather
+  - GPS tracking
+  - movement ecology
+  - annotation
+  - R
+references:
+  - type: software
+    title: "ERA5_move2"
+    authors:
+      - family-names: Safi
+        given-names: Kamran
+    repository-code: "https://github.com/kamransafi/ERA5_move2"

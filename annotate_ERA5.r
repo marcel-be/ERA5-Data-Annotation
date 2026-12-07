@@ -7,6 +7,7 @@ library(dplyr, warn.conflicts = FALSE)
 library(data.table, warn.conflicts = FALSE)   # only for fread() / fwrite(): much faster than read.csv() for large files
 
 ## Paths: change to your own folders and files
+## Data in a move2 or move object? Save them as a CSV file first, see README ("Working with move2 or move objects").
 source("ERA5_function_libs.r")                        # path to the function file
 era5_dir   <- "path/to/your/ERA5/folder"               # folder with the ERA5 .nc files
 input_csv  <- "path/to/your/tracking_data.csv"         # your GPS data

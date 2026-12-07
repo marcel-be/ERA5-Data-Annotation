@@ -29,6 +29,7 @@ period <- "year"
 
 
 ## Your GPS data (used for the area and, with period = "month", for the months)
+## Data in a move2 or move object? Save them as a CSV file first, see README ("Working with move2 or move objects").
 gps_csv     <- "path/to/your/GPS_files.csv"        # your GPS data
 time_col    <- "timestamp"                             # your timestamp column (UTC)
 coords_cols <- c("location_long", "location_lat")      # your longitude / latitude columns (WGS84)
