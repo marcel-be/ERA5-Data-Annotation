@@ -9,6 +9,12 @@ This version is based on the work by [Kamran Safi](https://github.com/kamransafi
 *   **Yearly Files Only:** The annotation logic is currently hard-coded to process files named with a specific yearly pattern (e.g., `..._2023.nc`).
 *   **No ERA5-Land Support:** Because ERA5-Land data is typically downloaded/provided in **monthly** batches, this script **will not** currently work with ERA5-Land data. It is optimized for ERA5 Single Levels or Pressure Levels downloaded in yearly chunks.
 
+## ⚠️ Bug fix (December 2026): temporal interpolation
+
+Versions before December 2026 did **not** interpolate in time. In `.interpolate_in_time()`, the rolling join overwrote the time of the weather layer with the GPS timestamp, and the directions of the two rolling joins were swapped. As a result, every GPS point received the value of the **next full hour** (e.g. a point at 14:25 got the 15:00 value) instead of the value interpolated between 14:00 and 15:00. The spatial (bilinear) interpolation was not affected.
+
+The function is now corrected. If you annotated data with an earlier version, please re-run the annotation. The differences are usually small (ERA5 is hourly and smooth), but they are systematic (on average a shift of 30 minutes, up to one hour).
+
 ## Features
 
 *   **CSV/Dataframe Native:** Works with standard tracking data formats (CSV).
@@ -95,6 +101,8 @@ The original repository can be found here: **[ERA5_move2](https://github.com/kam
 *   Optimized memory management using manual chunking during the `terra::extract` process.
 *   Added `future.apply` implementation for multisession parallel processing.
 *   Restructured error handling for batch processing.
+
+**Related:** the tutorial [Preparing GPS tracking data for movement analyses](https://marcel-be.github.io/movement-data-prep-tutorial/) contains a rewritten version of this ERA5 download and annotation as one step of a complete workflow (cleaning, weather, flight height, land cover, behavioural states).
 
 ## License
 

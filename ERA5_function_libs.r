@@ -214,6 +214,9 @@ download_era5_data <- function(year,
   weather_dt <- data.table(
     point_id = rep(1:nrow(interpolated_inSpace), times = ncol(interpolated_inSpace)),
     time = rep(layer_times, each = nrow(interpolated_inSpace)),
+    # copy of the time of the weather layer: in a join, the key column "time"
+    # is overwritten with the GPS timestamp, this copy keeps the weather time
+    weather_time = rep(layer_times, each = nrow(interpolated_inSpace)),
     weather_value = as.vector(as.matrix(interpolated_inSpace))
   )
   
@@ -228,12 +231,12 @@ download_era5_data <- function(year,
   setkey(gps_data, point_id, timestamp)
   
   # For each GPS point, find the weather data point immediately before it
-  joined_data <- weather_dt[gps_data, roll = -Inf] # = join function; for each gps data, it finds the nearest, previous matching point in the weather_dt (e.g. for a GPS point at 14:25, it finds the weather data for 14:00)
-  setnames(joined_data, c("time", "weather_value"), c("prev_time", "prev_value"))
-  
+  joined_data <- weather_dt[gps_data, roll = Inf] # roll = Inf: for each GPS point, the nearest PREVIOUS weather data point (e.g. for a GPS point at 14:25, the weather data for 14:00)
+  setnames(joined_data, c("time", "weather_time", "weather_value"), c("timestamp", "prev_time", "prev_value"))
+
   # Find the weather data point immediately after it
-  joined_data_next <- weather_dt[gps_data, roll = Inf] # same for the nearest, following datapoint (e.g. For a GPS point at 14:25, it finds the weather data for 15:00)
-  joined_data[, `:=`(next_time = joined_data_next$time, next_value = joined_data_next$weather_value)]
+  joined_data_next <- weather_dt[gps_data, roll = -Inf] # roll = -Inf: the nearest FOLLOWING weather data point (e.g. for a GPS point at 14:25, the weather data for 15:00)
+  joined_data[, `:=`(next_time = joined_data_next$weather_time, next_value = joined_data_next$weather_value)]
   
   ## 3. Perform Vectorized Interpolation:
   # interpolate between following and previous hourly weather data
