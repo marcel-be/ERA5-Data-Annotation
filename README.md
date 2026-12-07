@@ -41,6 +41,7 @@ The annotation works with both (and with a mix of both): it finds the files of e
 ### 1. Copernicus CDS Account
 
 You must register with the [Copernicus Climate Data Store (CDS)](https://cds.climate.copernicus.eu), obtain your **personal access token (API KEY)** and accept the licences of the ERA5 datasets you want to download ("ERA5 hourly data on single levels" / "on pressure levels").
+Check the user guide for more details: [CDS API User Guide](https://cds.climate.copernicus.eu/user-guide)
 
 ### 2. R Dependencies
 
@@ -156,7 +157,6 @@ For each variable:
 
 Becker, M. (2026). ERA5-Data-Annotation: ERA5 weather annotation for GPS tracking data. Zenodo. https://doi.org/10.5281/zenodo.20392351
 
-This DOI always points to the latest version; each release also has its own DOI (see the Zenodo page).
 
 ## Credits & Attribution
 
@@ -173,4 +173,4 @@ This repository is a modified version of the work by [Kamran Safi](https://githu
 
 ## License
 
-This repository is a modified version of [ERA5_move2](https://github.com/kamransafi/ERA5_move2), which is licensed under the GNU General Public License v3.0. This repository is therefore also licensed under the **GNU General Public License v3.0** (see `LICENSE`). Ensure you comply with the **Copernicus Climate Data Store (CDS)** terms of use when publishing data derived from ERA5.
+This repository is licensed under the **GNU General Public License v3.0** (see `LICENSE`). Ensure you comply with the **Copernicus Climate Data Store (CDS)** terms of use when publishing data derived from ERA5.
