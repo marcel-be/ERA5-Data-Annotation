@@ -1,8 +1,10 @@
 ###################################################################################################
 ## Functions to download ERA5 data and to annotate GPS tracking data with them
 ##
-## Files are stored as one NetCDF file per variable and year:
+## Files are stored as one NetCDF file per variable and year (default):
 ##   ERA5_<name>_<year>.nc, e.g. ERA5_sl_wind_u_10m_2018.nc
+## or, optionally, per variable and month:
+##   ERA5_<name>_<year>_<month>.nc, e.g. ERA5_sl_wind_u_10m_2018_03.nc
 ## <name> is a short name you choose for the variable when downloading.
 ##
 ## The value of a weather variable at a GPS point is interpolated
@@ -32,24 +34,28 @@ if (length(missing_pkgs) > 0) {
 ## PART 1: Download
 ###################################################################################################
 
-#' Path of the ERA5 file for one variable and year
+#' Path of the ERA5 file for one variable and year (or month)
 #'
 #' @param dir Folder with the ERA5 files.
 #' @param name Short name of the variable, e.g. "sl_wind_u_10m".
 #' @param year Year (number or string).
+#' @param month Optional month (1-12) for monthly files; NULL = yearly file.
 #' @return File path.
-era5_file <- function(dir, name, year) {
-  file.path(dir, paste0("ERA5_", name, "_", year, ".nc"))
+era5_file <- function(dir, name, year, month = NULL) {
+  period <- if (is.null(month)) year else sprintf("%s_%02d", year, as.integer(month))
+  file.path(dir, paste0("ERA5_", name, "_", period, ".nc"))
 }
 
 
-#' Download one variable for one year from the Climate Data Store (CDS)
+#' Download one variable for one year (or one month) from the Climate Data Store (CDS)
 #'
 #' Builds and sends a request to the CDS API. Existing files are skipped, so
 #' the download can simply be started again after an interruption. Handles
 #' single-level and pressure-level data.
 #'
 #' @param year The year to download (e.g. "2019").
+#' @param month Optional month (1-12). NULL (default) downloads the whole year
+#' into one file; a month downloads only this month into its own file.
 #' @param variables A character vector of variables to download (CDS names, e.g. "2m_temperature").
 #' @param dataset The official short name of the CDS dataset, e.g. "reanalysis-era5-single-levels".
 #' @param dataset_type_name Short name for this variable (e.g. "sl_wind_u_10m"). Used for the file name.
@@ -60,6 +66,7 @@ era5_file <- function(dir, name, year) {
 #' data to a shifted grid (see era5_area()).
 #' @return TRUE if the file exists afterwards, FALSE if the download failed.
 download_era5_data <- function(year,
+                               month = NULL,
                                variables,
                                dataset,
                                dataset_type_name,
@@ -68,10 +75,11 @@ download_era5_data <- function(year,
                                area) {
 
   cat("\n=======================================================\n")
-  cat("--- Processing Year:", year, "| Batch:", dataset_type_name, "---\n")
+  cat("--- Processing Year:", year, if (!is.null(month)) paste("| Month:", month),
+      "| Batch:", dataset_type_name, "---\n")
   cat("=======================================================\n")
 
-  full_output_path <- era5_file(output_dir, dataset_type_name, year)
+  full_output_path <- era5_file(output_dir, dataset_type_name, year, month)
   target_filename <- basename(full_output_path)
 
   if (file.exists(full_output_path)) {
@@ -84,8 +92,8 @@ download_era5_data <- function(year,
     product_type       = "reanalysis",
     variable           = variables,
     year               = as.character(year),
-    month              = sprintf("%02d", 1:12),
-    day                = sprintf("%02d", 1:31),
+    month              = if (is.null(month)) sprintf("%02d", 1:12) else sprintf("%02d", as.integer(month)),
+    day                = sprintf("%02d", 1:31),   # days that do not exist (e.g. 30 February) are ignored by the CDS
     time               = sprintf("%02d:00", 0:23),
     data_format        = "netcdf",
     download_format    = "unarchived",
@@ -136,6 +144,34 @@ era5_area <- function(track, coordsCol = c("location_long", "location_lat"),
     W = floor((min(lon, na.rm = TRUE) - buffer_deg) / res) * res,
     S = floor((min(lat, na.rm = TRUE) - buffer_deg) / res) * res,
     E = ceiling((max(lon, na.rm = TRUE) + buffer_deg) / res) * res)
+}
+
+
+#' Area of the ERA5 request for every month with GPS data
+#'
+#' For monthly downloads: one box per month, around the points of this month
+#' (see era5_area()). Useful if the animals move far during the year (e.g.
+#' migratory birds), so that not the whole range has to be downloaded for
+#' every month.
+#'
+#' @param track Data frame with the GPS data.
+#' @param timeCol Name of the timestamp column (POSIXct or text, UTC).
+#' @param coordsCol,buffer_deg,res See era5_area().
+#' @return Data frame with one row per month: year, month, N, W, S, E.
+era5_area_by_month <- function(track, timeCol = "timestamp",
+                               coordsCol = c("location_long", "location_lat"),
+                               buffer_deg = 0.5, res = 0.25) {
+  time <- track[[timeCol]]
+  if (!inherits(time, "POSIXct")) time <- as.POSIXct(time, tz = "UTC")
+  track |>
+    dplyr::mutate(year  = as.integer(format(time, "%Y", tz = "UTC")),
+                  month = as.integer(format(time, "%m", tz = "UTC"))) |>
+    dplyr::filter(!is.na(year)) |>
+    dplyr::group_by(year, month) |>
+    dplyr::group_modify(~ dplyr::as_tibble(as.list(
+      era5_area(.x, coordsCol = coordsCol, buffer_deg = buffer_deg, res = res)))) |>
+    dplyr::ungroup() |>
+    as.data.frame()
 }
 
 
@@ -208,20 +244,35 @@ era5_info <- function(file) {
 
 #' Short names of all variables found in a folder of ERA5 files
 #'
-#' @param dir Folder with files named ERA5_<name>_<year>.nc.
+#' @param dir Folder with files named ERA5_<name>_<year>.nc or ERA5_<name>_<year>_<month>.nc.
 #' @return Character vector of the names, e.g. "sl_wind_u_10m".
 era5_variables_in_dir <- function(dir) {
-  files <- list.files(dir, pattern = "^ERA5_.+_\\d{4}\\.nc$")
-  sort(unique(sub("^ERA5_(.+)_\\d{4}\\.nc$", "\\1", files)))
+  files <- list.files(dir, pattern = "^ERA5_.+_\\d{4}(_\\d{2})?\\.nc$")
+  sort(unique(sub("^ERA5_(.+?)_\\d{4}(_\\d{2})?\\.nc$", "\\1", files)))
+}
+
+
+# Helper: all files of one variable (yearly and/or monthly) that cover the
+# given times (seconds since 1970, UTC).
+.era5_files_for <- function(dir, name, t) {
+  # only the different days (formatting all times would be slow)
+  tt <- as.POSIXct(unique(floor(t / 86400) * 86400), origin = "1970-01-01", tz = "UTC")
+  years  <- unique(format(tt, "%Y", tz = "UTC"))
+  months <- unique(format(tt, "%Y_%m", tz = "UTC"))
+  files <- c(era5_file(dir, name, years),
+             file.path(dir, paste0("ERA5_", name, "_", months, ".nc")))
+  files[file.exists(files)]
 }
 
 
 #' Annotate points with one ERA5 variable
 #'
-#' Bilinear in space, linear in time (see top of this file). All yearly files
-#' of the variable are used together, so points in the last hour of a year get
-#' the 00:00 value of the next year if that file exists (otherwise the value
-#' of the last available hour).
+#' Bilinear in space, linear in time (see top of this file). Works with yearly
+#' and with monthly files. All files of the variable are used together, so
+#' points in the last hour of a year (or month) get the 00:00 value of the next
+#' file if it exists and covers the point (otherwise the value of the last
+#' available hour). The files may cover different areas (e.g. monthly files
+#' with one box per month).
 #'
 #' @param lon,lat Coordinates of the points (EPSG:4326).
 #' @param time POSIXct timestamps of the points (UTC).
@@ -234,20 +285,12 @@ annotate_era5_variable <- function(lon, lat, time, name, dir, chunk_days = 31) {
   t_num <- as.numeric(time)
   t0 <- floor(t_num / 3600) * 3600                    # full hour before the point
   wt <- (t_num - t0) / 3600                           # weight of the next hour
-  years <- sort(unique(as.integer(format(
-    as.POSIXct(c(t0, t0 + 3600), origin = "1970-01-01", tz = "UTC"), "%Y", tz = "UTC"))))
-  files <- era5_file(dir, name, years)
-  files <- files[file.exists(files)]
+  files <- .era5_files_for(dir, name, c(t0, t0 + 3600))
   if (length(files) == 0) {
     warning("No ERA5 files for '", name, "' in ", dir, call. = FALSE)
     return(rep(NA_real_, length(t_num)))
   }
   info <- lapply(files, era5_info)
-  # all files of a variable must have the same grid
-  g <- info[[1]]
-  px <- .grid_position(g$lon, lon)
-  py <- .grid_position(g$lat, lat)
-  outside <- px$outside | py$outside
   # hour -> (file, time index)
   index <- do.call(rbind, lapply(seq_along(files), function(k) {
     data.frame(file = k, t = seq_along(info[[k]]$time),
@@ -258,23 +301,26 @@ annotate_era5_variable <- function(lon, lat, time, name, dir, chunk_days = 31) {
   value_at <- function(t, p) {
     out <- rep(NA_real_, length(t))
     pos <- match(t, index$time)
-    pos[outside[p]] <- NA
     for (k in unique(index$file[pos[!is.na(pos)]])) {
       fk <- info[[k]]
-      if (!identical(fk$lon, g$lon) || !identical(fk$lat, g$lat)) {
-        stop("ERA5 files of '", name, "' have different grids.", call. = FALSE)
-      }
-      nc <- ncdf4::nc_open(files[k])
       rows <- which(!is.na(pos) & index$file[pos] == k)
+      # position of the points in the grid of this file; points outside the
+      # area of this file get NA
+      px <- .grid_position(fk$lon, lon[p[rows]])
+      py <- .grid_position(fk$lat, lat[p[rows]])
+      inside <- !(px$outside | py$outside)
+      rows <- rows[inside]; px <- px[inside, ]; py <- py[inside, ]
+      if (length(rows) == 0) next
+      nc <- ncdf4::nc_open(files[k])
       ti <- index$t[pos[rows]]
       for (grp in split(seq_along(rows), (ti - 1) %/% (24 * chunk_days))) {
         rr <- rows[grp]
-        pr <- p[rr]
+        gx <- px[grp, ]; gy <- py[grp, ]
         # only read the hours and the window of grid points around the points
         # of this block (e.g. only Spain in winter for a migratory bird)
         ts <- min(ti[grp]); te <- max(ti[grp])
-        xs <- min(px$i0[pr]); xe <- max(px$i0[pr]) + 1
-        ys <- min(py$i0[pr]); ye <- max(py$i0[pr]) + 1
+        xs <- min(gx$i0); xe <- max(gx$i0) + 1
+        ys <- min(gy$i0); ye <- max(gy$i0) + 1
         start <- count <- rep(1L, length(fk$dims))
         names(start) <- names(count) <- fk$dims
         start[c(fk$lon_dim, fk$lat_dim, fk$time_dim)] <- c(xs, ys, ts)
@@ -286,8 +332,8 @@ annotate_era5_variable <- function(lon, lat, time, name, dir, chunk_days = 31) {
         perm <- .lon_lat_time_first(fk)
         if (!identical(perm, seq_along(perm))) a <- aperm(a, perm)
         dim(a) <- count[c(fk$lon_dim, fk$lat_dim, fk$time_dim)]
-        i <- px$i0[pr] - xs + 1; j <- py$i0[pr] - ys + 1; tt <- index$t[pos[rr]] - ts + 1
-        wx <- px$w[pr]; wy <- py$w[pr]
+        i <- gx$i0 - xs + 1; j <- gy$i0 - ys + 1; tt <- index$t[pos[rr]] - ts + 1
+        wx <- gx$w; wy <- gy$w
         out[rr] <- a[cbind(i, j, tt)]         * (1 - wx) * (1 - wy) +
                    a[cbind(i + 1, j, tt)]     * wx       * (1 - wy) +
                    a[cbind(i, j + 1, tt)]     * (1 - wx) * wy +
@@ -306,7 +352,7 @@ annotate_era5_variable <- function(lon, lat, time, name, dir, chunk_days = 31) {
   v1[is.na(v1)] <- v0[is.na(v1)]             # last hour of the last year:
   v0[is.na(v0)] <- v1[is.na(v0)]             #   use the hour that is available
   out <- v0 + (v1 - v0) * wt
-  attr(out, "unit") <- gsub("**", "^", g$unit, fixed = TRUE)   # "m s**-1" -> "m s^-1"
+  attr(out, "unit") <- gsub("**", "^", info[[1]]$unit, fixed = TRUE)   # "m s**-1" -> "m s^-1"
   out
 }
 
