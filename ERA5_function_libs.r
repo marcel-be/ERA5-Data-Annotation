@@ -163,14 +163,14 @@ era5_area_by_month <- function(track, timeCol = "timestamp",
                                buffer_deg = 0.5, res = 0.25) {
   time <- track[[timeCol]]
   if (!inherits(time, "POSIXct")) time <- as.POSIXct(time, tz = "UTC")
-  track |>
+  track %>%
     dplyr::mutate(year  = as.integer(format(time, "%Y", tz = "UTC")),
-                  month = as.integer(format(time, "%m", tz = "UTC"))) |>
-    dplyr::filter(!is.na(year)) |>
-    dplyr::group_by(year, month) |>
+                  month = as.integer(format(time, "%m", tz = "UTC"))) %>%
+    dplyr::filter(!is.na(year)) %>%
+    dplyr::group_by(year, month) %>%
     dplyr::group_modify(~ dplyr::as_tibble(as.list(
-      era5_area(.x, coordsCol = coordsCol, buffer_deg = buffer_deg, res = res)))) |>
-    dplyr::ungroup() |>
+      era5_area(.x, coordsCol = coordsCol, buffer_deg = buffer_deg, res = res)))) %>%
+    dplyr::ungroup()  %>% 
     as.data.frame()
 }
 

@@ -86,12 +86,12 @@ x <- my_move2_object                                 # your move2 object
 x  <- x[!sf::st_is_empty(x), ]                       # remove records without coordinates
 x  <- sf::st_transform(x, 4326)                      # coordinates in WGS84 (longitude / latitude)
 xy <- sf::st_coordinates(x)
-track_data <- x |>
-  sf::st_drop_geometry() |>
-  as_tibble() |>
+track_data <- x  %>% 
+  sf::st_drop_geometry()  %>% 
+  as_tibble() %>%
   mutate(location_long = xy[, "X"],
          location_lat  = xy[, "Y"],
-         timestamp     = mt_time(x)) |>
+         timestamp     = mt_time(x)) %>%
   select(-any_of(mt_time_column(x)), timestamp)      # time column is now called "timestamp"
 data.table::fwrite(track_data, "path/to/your/tracking_data.csv")
 ```
